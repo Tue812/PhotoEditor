@@ -1,0 +1,30 @@
+name: lumie_editor
+description: Free local photo editor.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  image_picker: ^1.1.2
+  image: ^4.2.0
+  colorfilter_generator: ^0.0.8
+  path_provider: ^2.1.4
+  google_fonts: ^6.2.1
+  file_saver: ^0.7.0
+  mediapipe_vision: ^0.4.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/mediapipe/
+
+hooks:
+  user_defines:
+    mediapipe_vision:
+      tasks: [face_landmarker, image_segmenter]
+      models: [face_landmarker, image_segmenter]
