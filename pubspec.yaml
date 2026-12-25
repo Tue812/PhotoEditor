@@ -22,6 +22,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/mediapipe/
+    - assets/logo.png
 
 hooks:
   user_defines:

@@ -1075,14 +1075,12 @@ class _StudioState extends State<Studio> {
       );
 
   Widget header() => Row(children: [
-        Container(
-            width: 39,
-            height: 39,
-            decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                    colors: [Color(0xFFFFC0C9), Color(0xFFDE8FC4)]),
-                borderRadius: BorderRadius.circular(14)),
-            child: const Icon(Icons.auto_awesome, color: bg)),
+        Image.asset(
+          'assets/logo.png',
+          width: 39,
+          height: 39,
+          fit: BoxFit.contain,
+        ),
         const SizedBox(width: 11),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('LUMIÉ',
