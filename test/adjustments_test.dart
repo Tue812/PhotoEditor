@@ -160,9 +160,10 @@ void main() {
         body: Center(
           child: SizedBox(
             width: 356,
-            height: 228,
+            height: 166,
             child: StatefulBuilder(
               builder: (context, setState) => AdjustmentPanel(
+                geometry: const Text('Cắt ảnh'),
                 settings: current,
                 onChanged: (settings) => setState(() => current = settings),
               ),
@@ -176,6 +177,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(current[Adjustment.brightness], greaterThan(0));
 
+    await tester.tap(find.text('Cắt & xoay'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cắt ảnh'), findsOneWidget);
+    expect(current[Adjustment.brightness], greaterThan(0));
     final curveTab = find.widgetWithText(ChoiceChip, 'Curves');
     await Scrollable.ensureVisible(tester.element(curveTab), alignment: .5);
     await tester.pumpAndSettle();

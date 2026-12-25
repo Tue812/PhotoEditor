@@ -1,3 +1,5 @@
+import '../control_strip.dart';
+import '../tool_art.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
@@ -11,6 +13,7 @@ enum _Group {
     Adjustment.highlights,
     Adjustment.shadows,
   ]),
+  geometry('Cắt & xoay'),
   color('Màu sắc', [
     Adjustment.saturation,
     Adjustment.temperature,
@@ -38,10 +41,12 @@ class AdjustmentPanel extends StatefulWidget {
     super.key,
     required this.settings,
     required this.onChanged,
+    this.geometry,
     this.onGestureStart,
     this.onGestureEnd,
   });
 
+  final Widget? geometry;
   final VoidCallback? onGestureStart;
   final VoidCallback? onGestureEnd;
   final AdjustmentSettings settings;
@@ -62,36 +67,38 @@ class _AdjustmentPanelState extends State<AdjustmentPanel> {
   @override
   Widget build(BuildContext context) => Column(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: _choices(_Group.values, group, (g) => g.label,
-                    (value) => setState(() => group = value)),
-              ),
-              IconButton(
-                tooltip: 'Đặt lại điều chỉnh',
-                onPressed: () => widget.onChanged(const AdjustmentSettings()),
-                icon: const Icon(Icons.restart_alt, size: 20),
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
           Expanded(
             child: KeyedSubtree(
               key: ValueKey(group),
               child: switch (group) {
+                _Group.geometry => widget.geometry!,
                 _Group.hsl => _hsl(),
                 _Group.rgb => _rgb(),
                 _Group.curves => _curves(),
                 _Group.grading => _grading(),
-                _ => ListView(
-                    children: [
+                _ => ControlStrip(
+                    [
                       for (final control in group.controls)
                         _slider(
                           control.label,
                           settings[control],
                           (value) => widget
                               .onChanged(settings.withBasic(control, value)),
+                          icon: switch (control) {
+                            Adjustment.brightness => Icons.wb_sunny_outlined,
+                            Adjustment.contrast => Icons.contrast,
+                            Adjustment.exposure => Icons.exposure,
+                            Adjustment.highlights => Icons.light_mode,
+                            Adjustment.shadows => Icons.dark_mode_outlined,
+                            Adjustment.temperature => Icons.thermostat,
+                            Adjustment.tint => Icons.colorize,
+                            Adjustment.saturation => Icons.water_drop_outlined,
+                            Adjustment.vibrance => Icons.palette_outlined,
+                            Adjustment.sharpness => Icons.details,
+                            Adjustment.clarity => Icons.center_focus_strong,
+                            Adjustment.grain => Icons.grain,
+                            Adjustment.vignette => Icons.vignette,
+                          },
                           min: control.min,
                           format: control == Adjustment.exposure
                               ? (value) =>
@@ -102,6 +109,25 @@ class _AdjustmentPanelState extends State<AdjustmentPanel> {
                   ),
               },
             ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: _choices(
+                    _Group.values.where(
+                        (g) => g != _Group.geometry || widget.geometry != null),
+                    group,
+                    (g) => g.label,
+                    (value) => setState(() => group = value)),
+              ),
+              if (group != _Group.geometry)
+                IconButton(
+                  tooltip: 'Đặt lại điều chỉnh',
+                  onPressed: () => widget.onChanged(const AdjustmentSettings()),
+                  icon: const Icon(Icons.restart_alt, size: 20),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
           ),
         ],
       );
@@ -136,47 +162,47 @@ class _AdjustmentPanelState extends State<AdjustmentPanel> {
         ),
       );
 
-  Widget _slider(
+  EditControl _slider(
     String label,
     double value,
     ValueChanged<double> onChanged, {
+    IconData? icon,
     double min = -1,
     double max = 1,
     int divisions = 200,
     String Function(double)? format,
-    Color? color,
   }) =>
-      Row(
-        children: [
-          SizedBox(
-              width: 88,
-              child: Text(label, style: const TextStyle(fontSize: 11))),
-          Expanded(
-            child: Semantics(
-              label: label,
-              child: Slider(
-                min: min,
-                max: max,
-                value: value,
-                divisions: divisions,
-                onChanged: onChanged,
-                onChangeStart: (_) => widget.onGestureStart?.call(),
-                onChangeEnd: (_) => widget.onGestureEnd?.call(),
-                activeColor: color,
-                semanticFormatterCallback:
-                    format ?? (v) => '${(v * 100).round()}',
+      (
+        label: label,
+        art: icon == null ? null : ToolArt(label, icon: icon, size: 32),
+        slider: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: label,
+                child: Slider(
+                  min: min,
+                  max: max,
+                  value: value,
+                  divisions: divisions,
+                  onChanged: onChanged,
+                  onChangeStart: (_) => widget.onGestureStart?.call(),
+                  onChangeEnd: (_) => widget.onGestureEnd?.call(),
+                  semanticFormatterCallback:
+                      format ?? (v) => '${(v * 100).round()}',
+                ),
               ),
             ),
-          ),
-          SizedBox(
-            width: 58,
-            child: Text(
-              format?.call(value) ?? '${(value * 100).round()}',
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontSize: 11),
+            SizedBox(
+              width: 58,
+              child: Text(
+                format?.call(value) ?? '${(value * 100).round()}',
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontSize: 11),
+              ),
             ),
-          ),
-        ],
+          ],
+        )
       );
 
   Widget _hsl() {
@@ -190,17 +216,17 @@ class _AdjustmentPanelState extends State<AdjustmentPanel> {
 
     return Column(
       children: [
-        _choices(HueBand.values, band, (b) => b.label,
-            (selected) => setState(() => band = selected),
-            swatch: (b) => HSVColor.fromAHSV(1, b.degrees, .75, .9).toColor()),
         Expanded(
-          child: ListView(children: [
+          child: ControlStrip([
             _slider('Sắc độ', value.hue, (v) => change(hue: v),
                 format: (v) => '${(v * 60).round()}°'),
             _slider('Bão hòa', value.saturation, (v) => change(saturation: v)),
             _slider('Độ sáng', value.lightness, (v) => change(lightness: v)),
           ]),
         ),
+        _choices(HueBand.values, band, (b) => b.label,
+            (selected) => setState(() => band = selected),
+            swatch: (b) => HSVColor.fromAHSV(1, b.degrees, .75, .9).toColor()),
       ],
     );
   }
@@ -211,19 +237,17 @@ class _AdjustmentPanelState extends State<AdjustmentPanel> {
     Channel.blue: Colors.lightBlueAccent,
   };
 
-  Widget _rgb() => ListView(children: [
+  Widget _rgb() => ControlStrip([
         for (final channel in channelColors.keys)
           _slider(
             channel.label,
             settings.rgb[channel] ?? 0,
             (value) => widget.onChanged(settings.withRgb(channel, value)),
-            color: channelColors[channel],
           ),
       ]);
 
   Widget _grading() {
     final grade = settings.grading[tone] ?? neutralGrade;
-    final swatch = HSVColor.fromAHSV(1, grade.hue, .75, .9).toColor();
     void change({double? hue, double? strength, double? lightness}) =>
         widget.onChanged(settings.withGrade(tone, (
           hue: hue ?? grade.hue,
@@ -233,21 +257,20 @@ class _AdjustmentPanelState extends State<AdjustmentPanel> {
 
     return Column(
       children: [
-        _choices(ToneRange.values, tone, (range) => range.label,
-            (range) => setState(() => tone = range)),
         Expanded(
-          child: ListView(children: [
+          child: ControlStrip([
             _slider('Màu phủ', grade.hue, (v) => change(hue: v),
                 min: 0,
                 max: 359,
                 divisions: 359,
-                format: (v) => '${v.round()}°',
-                color: swatch),
+                format: (v) => '${v.round()}°'),
             _slider('Cường độ', grade.strength, (v) => change(strength: v),
-                min: 0, divisions: 100, color: swatch),
+                min: 0, divisions: 100),
             _slider('Độ sáng', grade.lightness, (v) => change(lightness: v)),
           ]),
         ),
+        _choices(ToneRange.values, tone, (range) => range.label,
+            (range) => setState(() => tone = range)),
       ],
     );
   }

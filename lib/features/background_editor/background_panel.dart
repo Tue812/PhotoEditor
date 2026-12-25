@@ -1,3 +1,4 @@
+import '../control_strip.dart';
 import 'package:flutter/material.dart';
 
 import '../adjustments/adjustment_panel.dart';
@@ -80,44 +81,51 @@ class _BackgroundPanelState extends State<BackgroundPanel> {
       );
     }
 
-    return Column(children: [
-      Row(
-        children: [
-          for (final value in _Section.values)
-            Expanded(
-              child: Semantics(
-                selected: section == value,
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
-                    backgroundColor: section == value
-                        ? Theme.of(context).colorScheme.secondaryContainer
-                        : null,
-                  ),
-                  onPressed: () => setState(() => section = value),
-                  child: Text(value.label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11)),
-                ),
-              ),
+    return SizedBox(
+        height: switch (section) {
+          _Section.layers => 260,
+          _Section.effects => 140,
+          _Section.id => 172,
+          _Section.backdrop => 198,
+        },
+        child: Column(children: [
+          Expanded(
+            child: KeyedSubtree(
+              key: ValueKey(section),
+              child: switch (section) {
+                _Section.backdrop => _backdrops(),
+                _Section.effects => _effects(),
+                _Section.id => _idPhotos(),
+                _Section.layers => _layers(),
+              },
             ),
-        ],
-      ),
-      Expanded(
-        child: KeyedSubtree(
-          key: ValueKey(section),
-          child: switch (section) {
-            _Section.backdrop => _backdrops(),
-            _Section.effects => _effects(),
-            _Section.id => _idPhotos(),
-            _Section.layers => _layers(),
-          },
-        ),
-      ),
-    ]);
+          ),
+          Row(
+            children: [
+              for (final value in _Section.values)
+                Expanded(
+                  child: Semantics(
+                    selected: section == value,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 3, vertical: 6),
+                        backgroundColor: section == value
+                            ? Theme.of(context).colorScheme.secondaryContainer
+                            : null,
+                      ),
+                      onPressed: () => setState(() => section = value),
+                      child: Text(value.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 11)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ]));
   }
 
   Widget _rail(List<Widget> controls) => SingleChildScrollView(
@@ -130,32 +138,29 @@ class _BackgroundPanelState extends State<BackgroundPanel> {
 
   Widget _swatches(
           Map<String, int> options, int? selected, ValueChanged<int> change) =>
-      Wrap(
-        spacing: 4,
-        children: [
-          for (final entry in options.entries)
-            IconButton(
-              tooltip: entry.key,
-              isSelected: selected == entry.value,
-              onPressed: () => change(entry.value),
-              icon: CircleAvatar(
-                radius: 14,
-                backgroundColor: Color(entry.value),
-                foregroundColor:
-                    ThemeData.estimateBrightnessForColor(Color(entry.value)) ==
-                            Brightness.dark
-                        ? Colors.white
-                        : Colors.black,
-                child: selected == entry.value
-                    ? const Icon(Icons.check, size: 16)
-                    : null,
-              ),
+      _rail([
+        for (final entry in options.entries)
+          IconButton(
+            tooltip: entry.key,
+            isSelected: selected == entry.value,
+            onPressed: () => change(entry.value),
+            icon: CircleAvatar(
+              radius: 14,
+              backgroundColor: Color(entry.value),
+              foregroundColor:
+                  ThemeData.estimateBrightnessForColor(Color(entry.value)) ==
+                          Brightness.dark
+                      ? Colors.white
+                      : Colors.black,
+              child: selected == entry.value
+                  ? const Icon(Icons.check, size: 16)
+                  : null,
             ),
-        ],
-      );
+          ),
+      ]);
 
   Widget _backdrops() => ListView(children: [
-        Wrap(spacing: 6, children: [
+        _rail([
           _mode(BackgroundMode.original, 'Nền gốc'),
           _mode(BackgroundMode.transparent, 'Trong suốt'),
           _mode(BackgroundMode.solid, 'Màu đơn sắc'),
@@ -243,7 +248,7 @@ class _BackgroundPanelState extends State<BackgroundPanel> {
       ? BackgroundMode.photo
       : BackgroundMode.original;
 
-  Widget _effects() => ListView(children: [
+  Widget _effects() => ControlStrip([
         _slider(
             'Làm mờ hậu cảnh',
             settings.blur,
@@ -264,27 +269,29 @@ class _BackgroundPanelState extends State<BackgroundPanel> {
             (value) => widget.onChange(settings.copyWith(shadow: value))),
       ]);
 
-  Widget _slider(String label, double value, ValueChanged<double> change) =>
-      Row(children: [
-        SizedBox(
-            width: 104,
-            child: Text(label, style: const TextStyle(fontSize: 12))),
-        Expanded(
-          child: Slider(
-            value: value,
-            divisions: 100,
-            onChanged: change,
-            onChangeStart: (_) => widget.onGestureStart(),
-            onChangeEnd: (_) => widget.onGestureEnd(),
-            semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+  EditControl _slider(
+          String label, double value, ValueChanged<double> change) =>
+      (
+        label: label,
+        art: null,
+        slider: Row(children: [
+          Expanded(
+            child: Slider(
+              value: value,
+              divisions: 100,
+              onChanged: change,
+              onChangeStart: (_) => widget.onGestureStart(),
+              onChangeEnd: (_) => widget.onGestureEnd(),
+              semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+            ),
           ),
-        ),
-        SizedBox(
-            width: 36,
-            child: Text('${(value * 100).round()}%',
-                style: const TextStyle(fontSize: 11),
-                textAlign: TextAlign.end)),
-      ]);
+          SizedBox(
+              width: 36,
+              child: Text('${(value * 100).round()}%',
+                  style: const TextStyle(fontSize: 11),
+                  textAlign: TextAlign.end)),
+        ])
+      );
 
   Widget _idPhotos() => ListView(children: [
         const Text('Chọn màu nền và kích cỡ để căn ảnh thẻ.'),
@@ -302,18 +309,6 @@ class _BackgroundPanelState extends State<BackgroundPanel> {
       ]);
 
   Widget _layers() => Column(children: [
-        _rail([
-          ChoiceChip(
-            label: const Text('Chủ thể'),
-            selected: editSubject,
-            onSelected: (_) => setState(() => editSubject = true),
-          ),
-          ChoiceChip(
-            label: const Text('Hậu cảnh'),
-            selected: !editSubject,
-            onSelected: (_) => setState(() => editSubject = false),
-          ),
-        ]),
         Expanded(
           child: AdjustmentPanel(
             key: ValueKey(editSubject),
@@ -334,5 +329,17 @@ class _BackgroundPanelState extends State<BackgroundPanel> {
             onGestureEnd: widget.onGestureEnd,
           ),
         ),
+        _rail([
+          ChoiceChip(
+            label: const Text('Chủ thể'),
+            selected: editSubject,
+            onSelected: (_) => setState(() => editSubject = true),
+          ),
+          ChoiceChip(
+            label: const Text('Hậu cảnh'),
+            selected: !editSubject,
+            onSelected: (_) => setState(() => editSubject = false),
+          ),
+        ]),
       ]);
 }

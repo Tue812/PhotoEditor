@@ -261,16 +261,20 @@ void main() {
   testWidgets('choosing another person edits only their settings',
       (tester) async {
     var selected = 0;
+    var section = PortraitSection.skin;
     var edits = settings;
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(splashFactory: NoSplash.splashFactory),
       home: Scaffold(
         body: SizedBox(
             width: 330,
-            height: 224,
+            height: 148,
             child: StatefulBuilder(
               builder: (context, update) => PortraitPanel(
-                section: PortraitSection.skin,
+                section: section,
+                key: ValueKey(section),
+                onBeautyChanged: (makeup) => update(() => section =
+                    makeup ? PortraitSection.makeup : PortraitSection.skin),
                 edits: edits,
                 faceCount: 2,
                 selectedFace: selected,
@@ -285,6 +289,8 @@ void main() {
             )),
       ),
     ));
+    await tester.ensureVisible(find.text('Người 2'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Người 2'));
     await tester.pumpAndSettle();
     await tester.tapAt(
@@ -292,5 +298,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(edits.face(1)['skin.smooth'], greaterThan(0));
     expect(edits.face(0)['skin.smooth'], 0);
+    expect(find.byType(Slider), findsOneWidget);
+    final sliderBottom = tester.getBottomLeft(find.byType(Slider)).dy;
+    for (final label in ['Làm mịn da', 'Người 2']) {
+      expect(sliderBottom,
+          lessThanOrEqualTo(tester.getTopLeft(find.text(label)).dy));
+    }
+    final smooth = edits.face(1)['skin.smooth'];
+    await tester.tap(find.text('Làm trắng da'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(find.byType(Slider)));
+    await tester.pumpAndSettle();
+    expect(edits.face(1)['skin.bright'], greaterThan(0));
+    expect(edits.face(1)['skin.smooth'], smooth);
+    await tester.ensureVisible(find.text('Trang điểm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Trang điểm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Son môi'), findsOneWidget);
+    await tester.tap(find.text('Da'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(find.byType(Slider)).value, smooth);
   });
 }

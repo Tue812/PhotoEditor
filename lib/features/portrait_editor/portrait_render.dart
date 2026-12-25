@@ -1,3 +1,4 @@
+import 'shape_warp.dart';
 import 'dart:typed_data';
 import 'dart:ui';
 
@@ -119,11 +120,15 @@ InpaintingInput prepareEditorInpainting(
     if (bags != 0) warp['face.eyeBags'] = bags;
     FaceReshapeEngine.apply(source: image, faces: [landmarks], values: warp);
   }
-  if (mask != null && input.edits.body.isNotEmpty) {
-    return BodyReshape.render(image, mask, input.edits,
-        head: _portraitHeadBounds(input.landmarks));
-  }
-  return (image: image, mask: mask);
+  final body = mask != null && input.edits.body.isNotEmpty
+      ? BodyReshape.render(image, mask, input.edits,
+          head: _portraitHeadBounds(input.landmarks))
+      : (image: image, mask: mask);
+  final shapes = input.edits.shapes;
+  return (
+    image: warpPhoto(body.image, shapes),
+    mask: body.mask == null ? null : warpMask(body.mask!, shapes)
+  );
 }
 
 // Use the same outline for visual body edits and hit-testing the person mask.
@@ -148,7 +153,7 @@ Rect? _portraitHeadBounds(List<List<Offset>> faces) {
   final mask = BodyReshape.transformMask(request.mask, request.edits,
       head: _portraitHeadBounds(request.faces));
   return pickPersonForRemoval((
-    mask: mask,
+    mask: warpMask(mask, request.edits.shapes),
     point: request.point,
     faces: [
       for (final face in request.faces)

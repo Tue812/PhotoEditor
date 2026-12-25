@@ -174,8 +174,32 @@ def run_flutter(args: list[str]) -> int:
     return os.waitstatus_to_exitcode(status)
 
 
+def follow_sessions() -> int:
+    """Follow successive terminal debug sessions for this project on Linux."""
+    while True:
+        for process in Path("/proc").glob("[0-9]*"):
+            try:
+                if (process / "cwd").readlink() != PROJECT_ROOT:
+                    continue
+                args = (process / "cmdline").read_bytes().split(b"\0")
+                if b"run" not in args or b"--machine" in args:
+                    continue
+                if not any(a.endswith(b"/flutter_tools.snapshot") for a in args):
+                    continue
+                parent = (process / "stat").read_text().rsplit(")", 1)[1].split()[1]
+                if b"flutter_run_watch.py" in (Path("/proc") / parent / "cmdline").read_bytes():
+                    continue
+                watch_running_flutter(int(process.name))
+            except (OSError, ValueError, IndexError):
+                # Processes can exit during discovery or may not support reload.
+                continue
+        time.sleep(2)
+
+
 def main() -> int:
     args = sys.argv[1:]
+    if args == ["--follow"]:
+        return follow_sessions()
     if args[:1] != ["--watch-pid"]:
         return run_flutter(args)
     try:

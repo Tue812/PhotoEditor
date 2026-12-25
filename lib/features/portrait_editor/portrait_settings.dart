@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'shape_warp.dart';
 
 class PortraitOption {
   const PortraitOption(this.key, this.label, {this.signed = false});
@@ -222,6 +223,7 @@ class PortraitEdits {
   const PortraitEdits({
     this.faces = const {},
     this.body = const {},
+    this.shapes = const [],
     this.protectBackground = true,
     this.waistPosition = .47,
     this.legPosition = .59,
@@ -229,12 +231,15 @@ class PortraitEdits {
 
   final Map<int, FaceEdits> faces;
   final Map<String, double> body;
+  final List<ShapeStroke> shapes;
   final bool protectBackground;
   final double waistPosition, legPosition;
 
   FaceEdits face(int index) => faces[index] ?? const FaceEdits();
   bool get renders =>
-      body.isNotEmpty || faces.values.any((face) => face.renders);
+      shapes.isNotEmpty ||
+      body.isNotEmpty ||
+      faces.values.any((face) => face.renders);
   PortraitEdits withFace(int index, FaceEdits value) =>
       copyWith(faces: Map.unmodifiable({...faces, index: value}));
   PortraitEdits withBody(String key, double value) {
@@ -250,6 +255,7 @@ class PortraitEdits {
   PortraitEdits copyWith({
     Map<int, FaceEdits>? faces,
     Map<String, double>? body,
+    List<ShapeStroke>? shapes,
     bool? protectBackground,
     double? waistPosition,
     double? legPosition,
@@ -257,6 +263,7 @@ class PortraitEdits {
       PortraitEdits(
         faces: faces ?? this.faces,
         body: body ?? this.body,
+        shapes: shapes ?? this.shapes,
         protectBackground: protectBackground ?? this.protectBackground,
         waistPosition: waistPosition ?? this.waistPosition,
         legPosition: legPosition ?? this.legPosition,

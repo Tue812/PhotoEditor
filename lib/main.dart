@@ -1,3 +1,6 @@
+import 'features/portrait_editor/shape_warp.dart';
+import 'features/zoom_preview.dart';
+import 'features/tool_art.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:async';
@@ -140,6 +143,14 @@ class LumiApp extends StatelessWidget {
         theme: ThemeData(
             brightness: Brightness.dark,
             scaffoldBackgroundColor: bg,
+            sliderTheme: const SliderThemeData(
+              activeTrackColor: Colors.white,
+              inactiveTrackColor: Colors.white54,
+              thumbColor: Colors.white,
+              overlayColor: Colors.white24,
+              activeTickMarkColor: Colors.white,
+              inactiveTickMarkColor: Colors.transparent,
+            ),
             colorScheme: const ColorScheme.dark(primary: pink, surface: panel),
             textTheme: GoogleFonts.dmSansTextTheme(ThemeData.dark().textTheme),
             useMaterial3: true),
@@ -211,6 +222,7 @@ class _StudioState extends State<Studio> {
   AdjustmentSettings adjustments = const AdjustmentSettings();
   int filter = 0;
   int homeTab = 0;
+  bool _pinching = false;
   int editTool = 0;
   double softness = 0, brushSize = .012;
   PortraitEdits? _portraitEdits;
@@ -219,6 +231,27 @@ class _StudioState extends State<Studio> {
   int get _selectedFace => _selectedPortraitFace ?? 0;
   bool? _hairBrushAdds;
   bool _spotBrush = false;
+  bool get _shaping => editTool == 14;
+  double _shapeRadius = .13;
+  bool _shrink = false;
+  bool get _hasShapeDraft => _shaping && currentStroke.length >= 2;
+  PortraitEdits get _previewPortrait {
+    if (!_hasShapeDraft) return _portrait;
+    final size = sourceSize!;
+    return _portrait.copyWith(
+        shapes: List.unmodifiable([
+      ..._portrait.shapes,
+      ShapeStroke(
+          currentStroke, _shapeRadius, _shrink, size.width / size.height)
+    ]));
+  }
+
+  void _cancelStroke() {
+    final draft = _hasShapeDraft;
+    setState(() => currentStroke = []);
+    if (draft) _scheduleAdjustmentPreview();
+  }
+
   bool get _markingSpots => editTool == 0 && _spotBrush;
   bool get _markingHair => editTool == 12 && _hairBrushAdds != null;
   bool get _choosingFace => const {0, 9, 10, 12}.contains(editTool);
@@ -653,6 +686,7 @@ class _StudioState extends State<Studio> {
       !adjustments.isNeutral ||
       (personMask != null && !background.isNeutral) ||
       (faceLandmarks.isNotEmpty && softness > 0) ||
+      _hasShapeDraft ||
       _portrait.renders ||
       _removals.isNotEmpty;
 
@@ -698,7 +732,7 @@ class _StudioState extends State<Studio> {
           ),
           portrait: (
             landmarks: faceLandmarks,
-            edits: _portrait,
+            edits: _previewPortrait,
             smoothing: softness
           ),
         ),
@@ -1161,6 +1195,27 @@ class _StudioState extends State<Studio> {
               icon: const Icon(Icons.restart_alt_rounded),
               tooltip: 'Đặt lại chỉnh sửa',
             ),
+            SizedBox(
+              height: 40,
+              child: FilledButton.icon(
+                onPressed: saving || _removalGenerating == true ? null : export,
+                icon: saving
+                    ? const SizedBox(
+                        width: 17,
+                        height: 17,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.download_rounded, size: 19),
+                label: Text(saving ? 'Đang lưu…' : 'Lưu ảnh'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  backgroundColor: pink,
+                  foregroundColor: bg,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15)),
+                  textStyle: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
           ]),
         ),
         Expanded(
@@ -1171,85 +1226,115 @@ class _StudioState extends State<Studio> {
                 builder: (context, bounds) => Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (_showingOriginal)
-                          Image.memory(photoBytes!, fit: BoxFit.contain)
-                        else
-                          _editorPreview(),
-                        if (_markingRemoval &&
-                            !saving &&
-                            !_showingOriginal &&
-                            _removalBusy != true)
-                          Positioned.fill(
-                              child: _removalGestures(bounds.biggest)),
-                        if ((editTool == 5 || _markingHair) &&
-                            !saving &&
-                            !_showingOriginal)
-                          Positioned.fill(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.translucent,
-                              onPanStart: (d) {
-                                final point = _brushPoint(
-                                    d.localPosition, bounds.biggest);
-                                if (point == null) return;
-                                setState(() => currentStroke = [point]);
-                              },
-                              onPanUpdate: (d) {
-                                if (currentStroke.isEmpty) return;
-                                final point = _brushPoint(
-                                    d.localPosition, bounds.biggest);
-                                if (point != null) {
-                                  setState(() => currentStroke.add(point));
-                                }
-                              },
-                              onPanEnd: (_) => _finishEditorStroke(),
-                              onPanCancel: () =>
-                                  setState(() => currentStroke = []),
-                            ),
-                          ),
-                        if (_markingSpots && !saving && !_showingOriginal)
-                          Positioned.fill(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.translucent,
-                              onTapUp: (event) {
-                                final point = _brushPoint(
-                                    event.localPosition, bounds.biggest);
-                                if (point == null ||
-                                    _selectedFace >= faceLandmarks.length) {
-                                  return;
-                                }
-                                final face = _portrait.face(_selectedFace);
-                                _setPortrait(_portrait.withFace(
-                                    _selectedFace,
-                                    face.copyWith(
-                                        spots: List.unmodifiable(
-                                            [...face.spots, point]))));
-                              },
-                            ),
-                          ),
-                        if (_choosingFace &&
-                            !_markingHair &&
-                            !_markingSpots &&
-                            !_showingOriginal &&
-                            faceLandmarks.length > 1)
-                          for (final (index, face) in faceLandmarks.indexed)
-                            if (_faceBadgePosition(face, bounds.biggest)
-                                case final Offset point)
-                              Positioned(
-                                left: point.dx - 16,
-                                top: point.dy - 16,
-                                child: SizedBox.square(
-                                  dimension: 32,
-                                  child: IconButton.filledTonal(
-                                    tooltip: 'Chọn người ${index + 1}',
-                                    onPressed: () => _selectPortraitFace(index),
-                                    isSelected: index == _selectedFace,
-                                    padding: EdgeInsets.zero,
-                                    icon: Text('${index + 1}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w700)),
+                        ZoomPreview(
+                            key: ObjectKey(photoBytes),
+                            drawing: _shaping ||
+                                _markingRemoval ||
+                                _markingHair ||
+                                _markingSpots ||
+                                editTool == 5,
+                            onGestureMode: (pinching) {
+                              _pinching = pinching;
+                              if (pinching &&
+                                  (currentStroke.isNotEmpty ||
+                                      _removalStroke != null)) {
+                                setState(() {
+                                  _removalStroke = null;
+                                });
+                                _cancelStroke();
+                              }
+                            },
+                            child: Stack(fit: StackFit.expand, children: [
+                              if (_showingOriginal)
+                                Image.memory(photoBytes!, fit: BoxFit.contain)
+                              else
+                                _editorPreview(),
+                              if (_markingRemoval &&
+                                  !saving &&
+                                  !_showingOriginal &&
+                                  _removalBusy != true)
+                                Positioned.fill(
+                                    child: _removalGestures(bounds.biggest)),
+                              if ((_shaping || editTool == 5 || _markingHair) &&
+                                  !saving &&
+                                  !_showingOriginal)
+                                Positioned.fill(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.translucent,
+                                    dragStartBehavior: _shaping
+                                        ? DragStartBehavior.down
+                                        : DragStartBehavior.start,
+                                    onPanStart: (d) {
+                                      final point = _brushPoint(
+                                          d.localPosition, bounds.biggest);
+                                      if (point == null) return;
+                                      setState(() => currentStroke = [point]);
+                                    },
+                                    onPanUpdate: (d) {
+                                      if (currentStroke.isEmpty) return;
+                                      final point = _brushPoint(
+                                          d.localPosition, bounds.biggest);
+                                      if (point != null) {
+                                        setState(
+                                            () => currentStroke.add(point));
+                                        if (_shaping) {
+                                          _scheduleAdjustmentPreview();
+                                        }
+                                      }
+                                    },
+                                    onPanEnd: (_) => _finishEditorStroke(),
+                                    onPanCancel: _cancelStroke,
                                   ),
                                 ),
-                              ),
+                              if (_markingSpots && !saving && !_showingOriginal)
+                                Positioned.fill(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.translucent,
+                                    onTapUp: (event) {
+                                      final point = _brushPoint(
+                                          event.localPosition, bounds.biggest);
+                                      if (point == null ||
+                                          _selectedFace >=
+                                              faceLandmarks.length) {
+                                        return;
+                                      }
+                                      final face =
+                                          _portrait.face(_selectedFace);
+                                      _setPortrait(_portrait.withFace(
+                                          _selectedFace,
+                                          face.copyWith(
+                                              spots: List.unmodifiable(
+                                                  [...face.spots, point]))));
+                                    },
+                                  ),
+                                ),
+                              if (_choosingFace &&
+                                  !_markingHair &&
+                                  !_markingSpots &&
+                                  !_showingOriginal &&
+                                  faceLandmarks.length > 1)
+                                for (final (index, face)
+                                    in faceLandmarks.indexed)
+                                  if (_faceBadgePosition(face, bounds.biggest)
+                                      case final Offset point)
+                                    Positioned(
+                                      left: point.dx - 16,
+                                      top: point.dy - 16,
+                                      child: SizedBox.square(
+                                        dimension: 32,
+                                        child: IconButton.filledTonal(
+                                          tooltip: 'Chọn người ${index + 1}',
+                                          onPressed: () =>
+                                              _selectPortraitFace(index),
+                                          isSelected: index == _selectedFace,
+                                          padding: EdgeInsets.zero,
+                                          icon: Text('${index + 1}',
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.w700)),
+                                        ),
+                                      ),
+                                    ),
+                            ])),
                         Positioned(
                             left: 14,
                             top: 14,
@@ -1283,7 +1368,7 @@ class _StudioState extends State<Studio> {
 
   Widget editorPanel() => Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
         decoration: const BoxDecoration(
           color: Color(0xFF211D25),
           borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
@@ -1291,22 +1376,31 @@ class _StudioState extends State<Studio> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           SizedBox(
             height: switch (editTool) {
+              14 => 148,
               0 ||
               9 ||
               10 ||
               11 ||
               12 =>
-                math.min(236, MediaQuery.sizeOf(context).height * .39),
-              3 => math.min(185, MediaQuery.sizeOf(context).height * .32),
-              2 => math.min(228, MediaQuery.sizeOf(context).height * .38),
-              8 => math.min(260, MediaQuery.sizeOf(context).height * .44),
+                (editTool == 11 ? personMask == null : faceLandmarks.isEmpty)
+                    ? (editTool == 0 || editTool == 10 ? 100 : 60)
+                    : editTool == 9 && faceLandmarks.length == 1
+                        ? 108
+                        : 148,
+              3 => _markingRemoval ? 176 : 56,
+              2 || 7 => 166,
+              8 => null,
+              1 => 98,
+              4 || 6 => 56,
               13 => 58,
               _ => 128,
             },
             child: switch (editTool) {
+              14 => _portraitPanel(PortraitSection.shape),
               0 => _portraitPanel(PortraitSection.skin),
               1 => filterPanel(),
-              2 => AdjustmentPanel(
+              2 || 7 => AdjustmentPanel(
+                  geometry: geometryPanel(),
                   settings: adjustments,
                   onChanged: _setAdjustments,
                   onGestureStart: _editHistory.beginGesture,
@@ -1316,7 +1410,6 @@ class _StudioState extends State<Studio> {
               4 => effectsPanel(),
               5 => brushPanel(),
               6 => stickerPanel(),
-              7 => geometryPanel(),
               9 => _portraitPanel(PortraitSection.face),
               10 => _portraitPanel(PortraitSection.makeup),
               11 => _portraitPanel(PortraitSection.body),
@@ -1336,68 +1429,35 @@ class _StudioState extends State<Studio> {
             },
           ),
           categoryNav(),
-          const SizedBox(height: 4),
-          Row(children: [
-            TextButton.icon(
-              onPressed: resetEdits,
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Đặt lại'),
-              style: TextButton.styleFrom(foregroundColor: Colors.white70),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-                child: SizedBox(
-              height: 46,
-              child: FilledButton.icon(
-                onPressed: saving || _removalGenerating == true ? null : export,
-                icon: saving
-                    ? const SizedBox(
-                        width: 17,
-                        height: 17,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.download_rounded, size: 19),
-                label: Text(saving ? 'Đang lưu ảnh…' : 'Lưu ảnh'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: pink,
-                  foregroundColor: bg,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15)),
-                  textStyle: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            )),
-          ]),
         ]),
       );
 
   Widget categoryNav() {
     const categories = [
-      (Icons.face_retouching_natural, 'Làm đẹp'),
-      (Icons.filter_vintage_outlined, 'Bộ lọc'),
-      (Icons.tune_rounded, 'Điều chỉnh'),
-      (Icons.auto_fix_off_outlined, 'Xóa'),
-      (Icons.auto_awesome_outlined, 'Hiệu ứng'),
-      (Icons.gesture_rounded, 'Cọ'),
-      (Icons.emoji_emotions_outlined, 'Nhãn dán'),
-      (Icons.crop_rotate, 'Hình học'),
-      (Icons.wallpaper_outlined, 'Chỉnh nền'),
-      (Icons.face_outlined, 'Khuôn mặt'),
-      (Icons.brush_outlined, 'Trang điểm'),
-      (Icons.accessibility_new, 'Cơ thể'),
-      (Icons.face_3_outlined, 'Tóc'),
-      (Icons.details_outlined, 'Làm nét'),
+      (-1, Icons.auto_awesome_rounded, 'Tự chỉnh AI'),
+      (2, Icons.tune_rounded, 'Điều chỉnh'),
+      (1, Icons.filter_vintage_outlined, 'Bộ lọc'),
+      (0, Icons.face_retouching_natural, 'Làm đẹp'),
+      (8, Icons.wallpaper_outlined, 'Chỉnh nền'),
+      (13, Icons.details_outlined, 'Làm nét'),
+      (9, Icons.face_outlined, 'Khuôn mặt'),
+      (11, Icons.accessibility_new, 'Cơ thể'),
+      (12, Icons.face_3_outlined, 'Tóc'),
+      (3, Icons.auto_fix_off_outlined, 'Xóa'),
+      (4, Icons.auto_awesome_outlined, 'Hiệu ứng'),
+      (5, Icons.gesture_rounded, 'Cọ'),
+      (6, Icons.emoji_emotions_outlined, 'Nhãn dán'),
     ];
-    const order = [8, 7, -1, 0, 1, 2, 13, 9, 10, 11, 12, 3, 4, 5, 6];
     return SizedBox(
-      height: 59,
+      height: 68,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: order.length,
+        itemCount: categories.length,
         separatorBuilder: (_, __) => const SizedBox(width: 3),
         itemBuilder: (context, i) {
-          final index = order[i];
+          final (index, icon, title) = categories[i];
           if (index == -1) return autoButton();
-          return toolButton(index, categories[index].$1, categories[index].$2);
+          return toolButton(index, icon, title);
         },
       ),
     );
@@ -1442,7 +1502,7 @@ class _StudioState extends State<Studio> {
         child: Container(
           width: 78,
           margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-          padding: const EdgeInsets.symmetric(vertical: 5),
+          padding: const EdgeInsets.symmetric(vertical: 3),
           decoration: BoxDecoration(
             color: const Color(0xFF392C43),
             borderRadius: BorderRadius.circular(13),
@@ -1456,7 +1516,8 @@ class _StudioState extends State<Studio> {
                     child:
                         CircularProgressIndicator(strokeWidth: 2, color: pink),
                   )
-                : const Icon(Icons.auto_awesome_rounded, size: 18, color: pink),
+                : const ToolArt('AI',
+                    icon: Icons.auto_awesome_rounded, size: 34),
             const SizedBox(height: 3),
             const Text(
               'Tự chỉnh AI',
@@ -1470,9 +1531,9 @@ class _StudioState extends State<Studio> {
       );
 
   Widget geometryPanel() => SingleChildScrollView(
-        child: Wrap(
+        scrollDirection: Axis.horizontal,
+        child: Row(
           spacing: 8,
-          runSpacing: 2,
           children: [
             for (final tool in GeometryTool.values)
               ActionChip(
@@ -1483,7 +1544,7 @@ class _StudioState extends State<Studio> {
             if (geometryEdits.isNotEmpty)
               ActionChip(
                 avatar: const Icon(Icons.undo, size: 17),
-                label: const Text('Hoàn tác hình học'),
+                label: const Text('Hoàn tác điều chỉnh'),
                 onPressed: saving
                     ? null
                     : () => _applyEdit(() => geometryEdits.removeLast()),
@@ -1522,9 +1583,56 @@ class _StudioState extends State<Studio> {
     _scheduleAdjustmentPreview();
   }
 
+  Widget _shapeControls() => Column(children: [
+        Row(children: [
+          const Text('Cỡ vùng', style: TextStyle(fontSize: 12)),
+          Expanded(
+              child: Slider(
+                  value: _shapeRadius,
+                  min: .035,
+                  max: .32,
+                  onChanged: (value) => setState(() => _shapeRadius = value))),
+          Text('${(_shapeRadius * 100).round()}%'),
+        ]),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (final shrink in [false, true])
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(shrink ? 'Co' : 'Kéo'),
+                    selected: shrink == _shrink,
+                    onSelected: (_) => setState(() => _shrink = shrink))),
+          IconButton(
+              tooltip: 'Đặt lại hình dáng',
+              icon: const Icon(Icons.restart_alt),
+              onPressed: _portrait.shapes.isEmpty
+                  ? null
+                  : () => _setPortrait(_portrait.copyWith(shapes: const []))),
+        ]),
+        Flexible(
+            child: FittedBox(
+                child: Text(
+                    _shrink
+                        ? 'Vuốt ra xa điểm chạm để co vùng ảnh về tâm'
+                        : 'Chạm và kéo vùng ảnh theo hướng ngón tay',
+                    style:
+                        const TextStyle(fontSize: 11, color: Colors.white70)))),
+      ]);
+
   Widget _portraitPanel(PortraitSection section) => PortraitPanel(
         key: ValueKey(section),
         section: section,
+        shapeControls: _shaping ? _shapeControls() : null,
+        onShape: () => setState(() {
+          _spotBrush = false;
+          _showingOriginal = false;
+          editTool = 14;
+        }),
+        onBeautyChanged: (makeup) => setState(() {
+          _spotBrush = false;
+          editTool = makeup ? 10 : 0;
+        }),
         edits: _portrait,
         faceCount: faceLandmarks.length,
         selectedFace: _selectedFace,
@@ -1553,11 +1661,11 @@ class _StudioState extends State<Studio> {
       );
 
   Widget erasePanel() => SingleChildScrollView(
+        scrollDirection: _markingRemoval ? Axis.vertical : Axis.horizontal,
         child: _markingRemoval
             ? _removalControls()
             : Center(
-                child: Wrap(
-                  alignment: WrapAlignment.center,
+                child: Row(
                   spacing: 8,
                   children: [
                     actionChip('Xóa đối tượng', Icons.auto_fix_high_rounded,
@@ -1602,30 +1710,6 @@ class _StudioState extends State<Studio> {
 
     return Column(
       children: [
-        Wrap(
-          spacing: 6,
-          alignment: WrapAlignment.center,
-          children: [
-            for (final (tool, label) in [
-              (RemovalTool.brush, 'Tô vùng'),
-              (RemovalTool.person, 'Chọn người'),
-              (RemovalTool.subtract, 'Bớt vùng'),
-            ])
-              ChoiceChip(
-                label: Text(label, style: const TextStyle(fontSize: 11)),
-                selected: _removalTool == tool,
-                onSelected: busy || saving
-                    ? null
-                    : (_) => setState(() {
-                          _removalTool = tool;
-                          _removalStroke = null;
-                        }),
-              ),
-          ],
-        ),
-        Text(instruction,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70, fontSize: 12)),
         if (_removalTool != RemovalTool.person)
           Row(
             children: [
@@ -1643,6 +1727,31 @@ class _StudioState extends State<Studio> {
               ),
             ],
           ),
+        SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 6,
+              children: [
+                for (final (tool, label) in [
+                  (RemovalTool.brush, 'Tô vùng'),
+                  (RemovalTool.person, 'Chọn người'),
+                  (RemovalTool.subtract, 'Bớt vùng'),
+                ])
+                  ChoiceChip(
+                    label: Text(label, style: const TextStyle(fontSize: 11)),
+                    selected: _removalTool == tool,
+                    onSelected: busy || saving
+                        ? null
+                        : (_) => setState(() {
+                              _removalTool = tool;
+                              _removalStroke = null;
+                            }),
+                  ),
+              ],
+            )),
+        Text(instruction,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, fontSize: 12)),
         Wrap(
           spacing: 4,
           alignment: WrapAlignment.center,
@@ -1864,9 +1973,9 @@ class _StudioState extends State<Studio> {
     }
   }
 
-  Widget effectsPanel() => Center(
-        child: Wrap(
-          alignment: WrapAlignment.center,
+  Widget effectsPanel() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
           spacing: 8,
           children: [
             actionChip('Glow', Icons.flare_rounded,
@@ -1896,6 +2005,21 @@ class _StudioState extends State<Studio> {
 
   Widget brushPanel() => Column(children: [
         const SizedBox(height: 3),
+        Slider(
+          value: brushSize,
+          min: .004,
+          max: .03,
+          onChangeStart: (_) => _editHistory.beginGesture(),
+          onChangeEnd: (_) => _editHistory.endGesture(),
+          onChanged: (v) {
+            if (brushSize == v) return;
+            if (brushStrokes.isEmpty) {
+              setState(() => brushSize = v);
+            } else {
+              _applyEdit(() => brushSize = v, continuous: true);
+            }
+          },
+        ),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           for (final color in [
             Colors.white,
@@ -1933,28 +2057,13 @@ class _StudioState extends State<Studio> {
             tooltip: 'Xóa nét vẽ',
           ),
         ]),
-        Slider(
-          value: brushSize,
-          min: .004,
-          max: .03,
-          onChangeStart: (_) => _editHistory.beginGesture(),
-          onChangeEnd: (_) => _editHistory.endGesture(),
-          onChanged: (v) {
-            if (brushSize == v) return;
-            if (brushStrokes.isEmpty) {
-              setState(() => brushSize = v);
-            } else {
-              _applyEdit(() => brushSize = v, continuous: true);
-            }
-          },
-        ),
         const Text('Chạm và kéo trên ảnh để vẽ',
             style: TextStyle(color: Colors.white38, fontSize: 10)),
       ]);
 
-  Widget stickerPanel() => Center(
-          child: Wrap(
-        alignment: WrapAlignment.center,
+  Widget stickerPanel() => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
         spacing: 8,
         children: [
           for (final word in ['LOVE', 'XOXO', 'WOW', 'SMILE'])
@@ -1982,7 +2091,9 @@ class _StudioState extends State<Studio> {
       );
 
   Widget toolButton(int index, IconData icon, String title) {
-    final selected = editTool == index;
+    final selected = editTool == index ||
+        (index == 0 && (editTool == 10 || _shaping)) ||
+        (index == 2 && editTool == 7);
     return GestureDetector(
       onTap: () {
         setState(() {
@@ -2002,7 +2113,7 @@ class _StudioState extends State<Studio> {
       child: Container(
         width: title.length > 6 ? 78 : 65,
         margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 3),
         decoration: BoxDecoration(
           color: selected ? pink.withValues(alpha: .13) : Colors.transparent,
           borderRadius: BorderRadius.circular(13),
@@ -2010,7 +2121,16 @@ class _StudioState extends State<Studio> {
               color: selected ? pink.withValues(alpha: .45) : Colors.white10),
         ),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 18, color: selected ? pink : Colors.white60),
+          ToolArt(
+              const {
+                    0: 'skin.smooth',
+                    9: 'Khuôn mặt|Thon thả',
+                    11: 'body.waist',
+                    12: 'hair.shine'
+                  }[index] ??
+                  title,
+              icon: const {0, 9, 11, 12}.contains(index) ? null : icon,
+              size: 34),
           const SizedBox(height: 3),
           Text(title,
               maxLines: 1,
@@ -2076,6 +2196,7 @@ class _StudioState extends State<Studio> {
   }
 
   Offset? _brushPoint(Offset position, Size viewport) {
+    if (_pinching) return null;
     final size = editedSize;
     final area = _photoBounds(viewport);
     if (!area.contains(position)) return null;
@@ -2105,6 +2226,15 @@ class _StudioState extends State<Studio> {
   void _finishEditorStroke() {
     if (currentStroke.length < 2) {
       setState(() => currentStroke = []);
+      return;
+    }
+    if (_shaping) {
+      final next = _previewPortrait;
+      _applyEdit(() {
+        _portraitEdits = next;
+        currentStroke = [];
+      });
+      _scheduleAdjustmentPreview();
       return;
     }
     final adds = _hairBrushAdds;
@@ -2155,13 +2285,19 @@ class _StudioState extends State<Studio> {
             gaplessPlayback: true,
             filterQuality: FilterQuality.medium,
           ),
+          if (_shaping && currentStroke.isNotEmpty)
+            CustomPaint(
+                painter: ShapeGuide(
+                    _shrink ? currentStroke.first : currentStroke.last,
+                    _shapeRadius)),
           if (brushStrokes.isNotEmpty ||
-              (currentStroke.isNotEmpty && !_markingHair))
+              (currentStroke.isNotEmpty && !_markingHair && !_shaping))
             CustomPaint(
               painter: BrushPainter(
                 strokes: [
                   ...brushStrokes,
-                  if (currentStroke.isNotEmpty && !_markingHair) currentStroke,
+                  if (currentStroke.isNotEmpty && !_markingHair && !_shaping)
+                    currentStroke,
                 ],
                 color: brushColor,
                 strokeWidth: math.max(2, sourceSize!.width * brushSize),
@@ -2324,4 +2460,32 @@ class BrushPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant BrushPainter oldDelegate) => true;
+}
+
+class ShapeGuide extends CustomPainter {
+  const ShapeGuide(this.center, this.radius);
+  final Offset center;
+  final double radius;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final point = Offset(center.dx * size.width, center.dy * size.height);
+    final width = size.shortestSide * .004;
+    final pen = Paint()..style = PaintingStyle.stroke;
+    canvas.drawCircle(
+        point,
+        radius * size.shortestSide,
+        pen
+          ..color = Colors.black38
+          ..strokeWidth = width * 2);
+    canvas.drawCircle(
+        point,
+        radius * size.shortestSide,
+        pen
+          ..color = Colors.white
+          ..strokeWidth = width);
+  }
+
+  @override
+  bool shouldRepaint(ShapeGuide oldDelegate) =>
+      oldDelegate.center != center || oldDelegate.radius != radius;
 }
