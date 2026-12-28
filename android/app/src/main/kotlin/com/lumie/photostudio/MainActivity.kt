@@ -1,4 +1,4 @@
-package com.example.lumie_editor
+package com.lumie.photostudio
 
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
