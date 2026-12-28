@@ -1,4 +1,4 @@
-package com.example.lumie_editor
+package com.digova.lumie
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
