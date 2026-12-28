@@ -1,0 +1,7 @@
+# Downloaded by tool/setup_onnxruntime_ios.sh
+/.download.*/
+/.version
+/onnxruntime-c/*
+!/onnxruntime-c/onnxruntime-c.podspec.json
+/onnxruntime-objc/*
+!/onnxruntime-objc/onnxruntime-objc.podspec.json

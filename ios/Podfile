@@ -26,9 +26,14 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 
 flutter_ios_podfile_setup
 
+# download.onnxruntime.ai is unavailable, so ONNX Runtime is fetched from NuGet and GitHub.
+onnx_setup = File.expand_path(File.join('..', 'tool', 'setup_onnxruntime_ios.sh'), __dir__)
+raise 'Could not set up ONNX Runtime for iOS' unless system(onnx_setup)
+
 target 'Runner' do
   use_frameworks!
-  pod 'onnxruntime-objc', '1.22.0'
+  pod 'onnxruntime-c', :path => 'onnxruntime/onnxruntime-c'
+  pod 'onnxruntime-objc', :path => 'onnxruntime/onnxruntime-objc'
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do
