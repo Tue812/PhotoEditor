@@ -1,4 +1,4 @@
-package com.lumie.photostudio
+package com.digova.lumie
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment

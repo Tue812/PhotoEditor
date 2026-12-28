@@ -60,6 +60,6 @@ Dự án Xcode nằm trong `ios/Runner.xcworkspace`. Dùng máy Mac có Xcode, F
     flutter build ios --release --no-codesign
     open ios/Runner.xcworkspace
 
-Trong Xcode, chọn target Runner → Signing & Capabilities, chọn Team của bạn và bật Automatically manage signing. Bundle ID hiện là `com.lumie.photostudio`. Nếu tài khoản không đăng ký được mã này, đổi sang mã riêng. Kết nối iPhone, chọn thiết bị trong Xcode và bấm Run. Khi đã cấu hình ký và phân phối, dùng `flutter build ipa --release` để tạo bản xuất.
+Trong Xcode, chọn target Runner → Signing & Capabilities, chọn Team của bạn và bật Automatically manage signing. Bundle ID hiện là `com.digova.lumie`. Nếu tài khoản không đăng ký được mã này, đổi sang mã riêng. Kết nối iPhone, chọn thiết bị trong Xcode và bấm Run. Khi đã cấu hình ký và phân phối, dùng `flutter build ipa --release` để tạo bản xuất.
 
 Kiểm tra chụp ảnh, chọn ảnh, chỉnh hình dáng và xuất ảnh. Ảnh lưu trong Tệp → Trên iPhone → Lumié. Khi thử xóa vật thể lần đầu, thiết bị cần mạng để tải mô hình LaMa khoảng 62 MB. Mô hình lưu trong bộ nhớ đệm, ảnh được xử lý trên thiết bị. Nếu iOS dọn bộ nhớ đệm, ứng dụng sẽ tải lại mô hình.

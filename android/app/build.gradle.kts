@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.lumie.photostudio"
+    namespace = "com.digova.lumie"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.lumie.photostudio"
+        applicationId = "com.digova.lumie"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(flutter.minSdkVersion, 28)

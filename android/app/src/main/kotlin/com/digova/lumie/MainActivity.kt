@@ -1,4 +1,4 @@
-package com.lumie.photostudio
+package com.digova.lumie
 
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
